@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include <vector>
 #include <stdexcept>
+#include <poll.h>
 
 volatile sig_atomic_t g_stop = 0;
 
@@ -178,7 +179,12 @@ int main(int argc, char* argv[]) {
             delay = 1;
         }
         std::cout << "[delay] ran " << ran << "s, next start in " << delay << "s\n";
-        sleep(delay);
+        int pollNum= poll(nullptr,0,delay * 1000);
+        if(pollNum==-1&&errno!=EINTR){
+            std::cerr<<"poll: "<<strerror(errno)<<"\n";
+            exit_code=1;
+            break;
+        }
         delay = std::min(delay * 2, max_delay);
     }
     if (exit_code == 0) {
