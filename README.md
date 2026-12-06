@@ -1,14 +1,16 @@
 # procguard
 
-进程守护：命令退出就自动重启，指数退避，Ctrl+C 时清理整个进程组。
+English | [简体中文](README.zh-CN.md)
 
-当前版本 v0.3.3
+A process supervisor: restarts the command whenever it exits, backs off exponentially between restarts, and takes down the whole process group on Ctrl+C.
 
-## 用法
+Current version: v0.3.3
+
+## Usage
 
 ```bash
-procguard <command> [args...]      # 命令写在命令行
-procguard -c <config>              # 命令从配置文件读
+procguard <command> [args...]      # command given on the command line
+procguard -c <config>              # command read from a config file
 ```
 
 ```bash
@@ -17,85 +19,85 @@ procguard -c <config>              # 命令从配置文件读
 ./procguard -c test/demo.conf
 ```
 
-不带参数时打印用法并退出，退出码 1；`-c` 后面没跟文件路径同样报用法并退出。
+With no arguments it prints usage and exits with code 1. Same for `-c` with no file path after it.
 
-## 配置文件
+## Config file
 
 ```
-# 以 # 开头的行和空行会被忽略
+# Lines starting with # and blank lines are ignored
 command=/bin/sleep 5
 max_delay=10
 ```
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Description |
 |---|---|---|
-| `command` | 是 | 按空格切成 argv，交给 `execvp` |
-| `max_delay` | 否 | 退避上限（秒），默认 30，取值 1–3600 |
+| `command` | yes | Split on spaces into argv, handed to `execvp` |
+| `max_delay` | no | Upper bound of the backoff in seconds, default 30, range 1–3600 |
 
-`=` 两端的空格和 tab 会被忽略，`command = /bin/echo hi` 与 `command=/bin/echo hi` 等价。
+Spaces and tabs around `=` are ignored, so `command = /bin/echo hi` equals `command=/bin/echo hi`.
 
-`command` 只按空格切分，**不解析引号**。所以 `command=/bin/echo "hello world"` 得到的是三个参数（`/bin/echo`、`"hello`、`world"`），不是两个。
+`command` is split on spaces only and **does not parse quotes**. `command=/bin/echo "hello world"` therefore yields three arguments (`/bin/echo`, `"hello`, `world"`), not two.
 
-要传带空格的参数或需要 shell 特性，把逻辑写进脚本，用不含空格的路径调起来：
+For arguments containing spaces, or anything that needs shell features, put the logic in a script and invoke it by a path without spaces:
 
 ```
 command=/bin/sh /home/user/run.sh
 ```
 
-写错时打印行号并以 1 退出：
+Bad input prints the line number and exits with 1:
 
-| 信息 | 触发条件 |
+| Message | Trigger |
 |---|---|
-| `line N: missing '='` | 该行没有等号 |
-| `line N: missing key name` | 等号左边为空 |
-| `line N: command is empty` | `command` 的值为空 |
-| `line N: command already defined` | `command` 出现第二次 |
-| `line N: max_delay is not a number` | 值不是整数 |
-| `line N: max_delay is out of range` | 整数超出 `int` 范围 |
-| `line N: max_delay must be >= 1` | 小于 1 |
-| `line N: max_delay must be <= 3600` | 大于 3600 |
+| `line N: missing '='` | line has no equals sign |
+| `line N: missing key name` | nothing before the equals sign |
+| `line N: command is empty` | `command` has an empty value |
+| `line N: command already defined` | `command` appears a second time |
+| `line N: max_delay is not a number` | value is not an integer |
+| `line N: max_delay is out of range` | integer exceeds the `int` range |
+| `line N: max_delay must be >= 1` | below 1 |
+| `line N: max_delay must be <= 3600` | above 3600 |
 
-以下情况只警告、不中止：
+These only warn and do not abort:
 
-- `warning: unknown key 'xxx'` —— 不认识的字段，跳过该行
-- `line N: bracket section header is not supported` —— 方括号行被跳过
+- `warning: unknown key 'xxx'` — unknown field, the line is skipped
+- `line N: bracket section header is not supported` — bracketed line is skipped
 
-整份文件读完仍没有 `command` 时，报 `missing required field: command` 并以 1 退出。**多服务支持将在未来版本提供**，届时方括号节头才会被真正解析。
+If the whole file is consumed without a `command`, it reports `missing required field: command` and exits with 1. **Multi-service support is planned for a future release**; bracketed section headers will only be parsed then.
 
-## 构建
+## Build
 
-需要 g++（C++17）和 make。
-
-```bash
-make          # 生成 ./procguard
-make debug    # -g -O0
-make release  # -O2 -DNDEBUG
-```
-
-## 行为
-
-- **重启**：被守护的命令退出后自动重启
-- **退避**：1 → 2 → 4 → … → `max_delay` 封顶。子进程单次存活超过 60 秒时，退避重置回 1 秒——崩得越频繁等得越久，跑得住的不惩罚
-- **停止**：收到 `SIGINT` 或 `SIGTERM` 后向子进程组发 `SIGTERM`、回收、退出，退出码 0。不把收到的停止信号原样透传下去，怎么收尾由自己决定
-
-## 测试
+Requires g++ (C++17) and make.
 
 ```bash
-make crasher        # 只编译靶子
-./crasher           # 随机挑一种死法
-./crasher 3         # 指定第 3 种，方便复现
-make demo           # 编译并直接守护它，Ctrl+C 停止
+make          # builds ./procguard
+make debug    # -g -O0, writes ./procguard-d
+make release  # -O2 -DNDEBUG, writes ./procguard-r
 ```
 
-靶子的六种死法：退出码 0 / 1 / 3、`SIGSEGV`、`SIGABRT`、长睡不醒。
+## Behavior
 
-## 已知限制
+- **Restart**: the supervised command is restarted after it exits
+- **Backoff**: 1 → 2 → 4 → … capped at `max_delay`. If a child stays alive for more than 60 seconds, the backoff resets to 1s — crash loops wait longer, stable processes aren't punished
+- **Shutdown**: on `SIGINT` or `SIGTERM`, sends `SIGTERM` to the child's process group, reaps it, and exits with code 0. The received signal is not forwarded verbatim; how to wrap up is decided here, not by the child
 
-- 被守护的命令不存在或没有执行权限时，`execvp` 失败（退出码 127），procguard 当作普通退出处理，继续按退避重启，不会放弃。区别只体现在日志里的退出码
-- 没有健康检查：进程卡住不退出（死锁）时发现不了
-- `/api/status` 的实现已就绪（`src/http.cpp`、`src/status.h`），但**尚未接入主循环**，运行中的进程不监听任何端口
-- `Watcher.html` 是面板前端，设计上从 `/api/status` 取 JSON 渲染卡片；当前打开只能看到演示数据
-- 日志只往 stdout 走，不落盘也不轮转；长期挂着得自己重定向
-- 改配置要重启进程，没有 reload
-- 停止时向子进程组发 `SIGTERM` 后阻塞等待，没有超时也没有后续的 `SIGKILL`。子进程不理 `SIGTERM`（或进程组里还卡着孙进程）会把 procguard 挂住，只能手动结束它和残留的子进程
-- procguard 自己挂了没人拉起——真要部署得交给 systemd
+## Testing
+
+```bash
+make crasher        # build the target only
+./crasher           # picks a random death at startup
+./crasher 3         # forces death #3, for reproduction
+make demo           # build and supervise it directly; Ctrl+C to stop
+```
+
+Six ways the target can die: exit code 0 / 1 / 3, `SIGSEGV`, `SIGABRT`, and sleeping forever.
+
+## Known limitations
+
+- If the command does not exist or is not executable, `execvp` fails (exit code 127). procguard treats that as a normal exit and keeps restarting with backoff — it never gives up. The only difference shows up as the exit code in the log
+- No health check: a process that is stuck but not exiting (deadlock) goes unnoticed
+- `/api/status` is implemented (`src/http.cpp`, `src/status.h`) but **not yet wired into the main loop**; a running procguard listens on no port
+- `Watcher.html` is the dashboard front end, designed to fetch JSON from `/api/status`. Opened today, it can only show demo data
+- Logs go to stdout only — no file, no rotation. Long-running deployments have to redirect them
+- Changing the config requires a restart; there is no reload
+- Shutdown sends `SIGTERM` to the child process group and then blocks. No timeout, no follow-up `SIGKILL`. A child that ignores `SIGTERM` (or a grandchild stuck in the group) hangs procguard, leaving you to kill it and the leftovers by hand
+- Nothing supervises procguard itself — a real deployment has to hand that to systemd
