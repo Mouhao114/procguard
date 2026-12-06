@@ -9,3 +9,5 @@ http_smoke
 
 /procguard_*
 *_Proj*
+procguard-d
+procguard-r

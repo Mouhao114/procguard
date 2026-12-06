@@ -4,6 +4,9 @@ TARGET    = procguard
 SRC       = src/procguard.cpp
 CRASHER   = crasher
 HTTP      = http_smoke
+FLAKY     = flaky
+DEBUG_BIN = procguard-d
+REL_BIN   = procguard-r
 
 all: $(TARGET)
 
@@ -20,24 +23,37 @@ $(CRASHER): test/crasher.cpp
 $(HTTP): src/http.cpp test/http_smoke.cpp src/http.h src/status.h
 	$(CXX) $(CXXFLAGS) -o $@ src/http.cpp test/http_smoke.cpp
 
+# 长跑靶子：活 20~120 秒再崩，用来打 "存活 60 秒重置退避" 那条分支。
+# crasher 活不过 3 秒，永远走不到那里。
+$(FLAKY): test/flaky.cpp
+	$(CXX) $(CXXFLAGS) -o $@ $<
+
 http-smoke: $(HTTP)
 
 demo: $(TARGET) $(CRASHER)
 	./$(TARGET) ./$(CRASHER)
 
-debug:
-	$(CXX) $(CXXFLAGS) -g -O0 -o $(TARGET) $(SRC)
+# 调试版和发布版输出到独立文件名，不覆盖 $(TARGET)
+# 这样 make debug 之后再敲 make，不会误以为已经编了正式版
+debug: $(DEBUG_BIN)
 
-release:
-	$(CXX) $(CXXFLAGS) -O2 -DNDEBUG -o $(TARGET) $(SRC)
+$(DEBUG_BIN): $(SRC)
+	$(CXX) $(CXXFLAGS) -g -O0 -o $@ $<
+
+release: $(REL_BIN)
+
+$(REL_BIN): $(SRC)
+	$(CXX) $(CXXFLAGS) -O2 -DNDEBUG -o $@ $<
 
 run: $(TARGET)
 	./$(TARGET)
 
 fmt:
-	clang-format -i $(SRC)
+	clang-format -i $(SRC) src/http.cpp test/crasher.cpp test/http_smoke.cpp
 
 clean:
-	rm -f $(TARGET) $(CRASHER) $(HTTP)
+	rm -f $(TARGET) $(CRASHER) $(HTTP) $(FLAKY) $(DEBUG_BIN) $(REL_BIN) src/$(TARGET)
 
-.PHONY: all debug release run fmt clean $(CRASHER) $(HTTP) http-smoke demo
+# 只放动作目标。crasher / http_smoke / procguard-d / procguard-r 都是真实文件，
+# 放进 .PHONY 会让它们永远"过时"，每次重编，时间戳判断失效。
+.PHONY: all debug release run fmt clean http-smoke demo
