@@ -57,6 +57,32 @@ sleep(delay)   →   poll(nullptr, 0, delay * 1000)
 
 ---
 
+## v0.4 评审发现（2026-12-15 晚，随后续版本一起修复）
+
+两轮独立沙盒测试（ChatGPT / Claude）对着 v0.4 代码跑出来的问题，先记在这里，等 v0.4.1 一起排。
+
+### 已确认的 bug
+
+- **Ctrl+C 落在 HTTP 处理期间会漏杀子进程**：`kill(-pid, SIGTERM)` 只写在 `poll` 的 EINTR 分支里。信号若在 `http_handle()` 的阻塞 `recv()` 期间到达（或 `poll` 返回后到下一轮 `while (!g_stop)` 之间），`poll` 不会返回 EINTR，内层循环因 `!g_stop` 直接退出，清理整段被跳过：`status` 还是初始值 0，日志打印 `child exited with code 0`，退出码 0，子进程成孤儿。
+  - 修法：清理挪到内层循环之后，用 `g_stop && w != pid` 判断还没回收，再 `kill(-pid, SIGTERM)` + 阻塞 `waitpid` 收尸（记得把 `w` 标成已回收，下面才会按 `WTERMSIG` 打印）；可顺手加 SIGTERM 超时后再 SIGKILL。
+- **HTTP 请求行没读完**：`http_handle()` 只 `recv()` 一次；请求行被拆成两次发（`GET /api/` + `status HTTP/1.1...`）会返回 404。TCP 是字节流，应循环收/累积到 `\r\n` 或缓冲满 `kReqMax`。
+- **监听地址与 README 不一致**：`http.cpp` 绑的是 `INADDR_ANY`，README 展示的是 `127.0.0.1:8099`；无鉴权，PID、重启次数等会暴露给局域网。应改 `INADDR_LOOPBACK`，远程访问做成显式配置项。
+
+### 待定 / 取舍
+
+- **8099 写死，bind 失败整个 procguard 退出**：守护进程因为面板端口被占而起不来，优先级反了；候选做法是降级为 warning、关掉面板继续守护。
+- **运行阶段 100ms 轮询**：子进程退出最多晚 100ms 才发现，且每秒空转 10 次；候选方案 SIGCHLD + self-pipe 塞进同一个 `poll`，v0.4.x 再说。
+- **`sleeping` 状态 `uptime_sec` 恒为 0**：目前是有意为之，是否改成显示"距下次重启"另说。
+- **`restarts` 语义**：仍按累计实现，见下方未决问题。
+
+### 顺手清理
+
+- Makefile 里 http-smoke 上方"还没接进主循环"的注释已过期
+- `make run` 是废目标，该删（见未决问题）
+- `procguard.cpp` 缩进较乱，跑一遍 `make fmt`
+
+---
+
 ## v0.4.1 — Service 表 + 多节头解析
 
 纯数据结构改动，行为不变，但要造出可验证的信号。
@@ -149,6 +175,8 @@ g++ -std=c++17 -o /tmp/pg_old /tmp/old.cpp
 - `restarts` 该定义成**累计次数**还是**连续重启次数**？后者才是退避的依据，但面板上用户想看的可能是前者
 - 健康检查的语义：进程活着但业务死了（帧率掉到 5fps）该怎么判定？这是 systemd 给不了的能力，也是将来"为什么不用 systemd"的答案来源
 - `make run` 是废目标，该删
+- 面板端口被占用时：整个 procguard 退出，还是降级继续守护？
+- 多服务时 `[section]` 节名与旧的无节配置如何兼容（v0.4.1 前定）
 
 ## 明确不做
 
