@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 A process supervisor: restarts the command whenever it exits, backs off exponentially between restarts, and takes down the whole process group on Ctrl+C.
 
-Current version: v0.3.3
+Current version: v0.4
 
 ## Usage
 
@@ -20,6 +20,8 @@ procguard -c <config>              # command read from a config file
 ```
 
 With no arguments it prints usage and exits with code 1. Same for `-c` with no file path after it.
+
+While running, a status dashboard is served at `http://127.0.0.1:8099/` (start from the repository root so `Watcher.html` can be read; the JSON endpoint is `GET /api/status`).
 
 ## Config file
 
@@ -95,8 +97,8 @@ Six ways the target can die: exit code 0 / 1 / 3, `SIGSEGV`, `SIGABRT`, and slee
 
 - If the command does not exist or is not executable, `execvp` fails (exit code 127). procguard treats that as a normal exit and keeps restarting with backoff — it never gives up. The only difference shows up as the exit code in the log
 - No health check: a process that is stuck but not exiting (deadlock) goes unnoticed
-- `/api/status` is implemented (`src/http.cpp`, `src/status.h`) but **not yet wired into the main loop**; a running procguard listens on no port
-- `Watcher.html` is the dashboard front end, designed to fetch JSON from `/api/status`. Opened today, it can only show demo data
+- While running, a dashboard is served on port 8099: open `http://127.0.0.1:8099/` in a browser (the page `Watcher.html` is read from the current working directory, so start from the repository root). `GET /api/status` returns the live status snapshot (one service tracked for now, `name` is hard-coded to `service`; `cpu_pct` and `rss_kb` are still `null`)
+- HTTP is handled synchronously in the main loop: a slow client can block it for up to 2 seconds (read/write timeouts), delaying child-exit detection by that much
 - Logs go to stdout only — no file, no rotation. Long-running deployments have to redirect them
 - Changing the config requires a restart; there is no reload
 - Shutdown sends `SIGTERM` to the child process group and then blocks. No timeout, no follow-up `SIGKILL`. A child that ignores `SIGTERM` (or a grandchild stuck in the group) hangs procguard, leaving you to kill it and the leftovers by hand

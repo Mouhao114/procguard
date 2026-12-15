@@ -1,6 +1,6 @@
 # 路线图
 
-当前版本 v0.3.3
+当前版本 v0.4
 
 这份文件只记**已经定下来的**东西。想法和未决问题放最后，不要混进前面的版本里。
 
@@ -22,11 +22,11 @@
 
 ---
 
-## v0.4 — poll 接主循环 + http 接入
+## v0.4 — poll 接主循环 + http 接入（已完成）
 
 **一个版本两件事，但分两步做，第一步跑通再动第二步。**
 
-### 第一步：替换 sleep
+### 第一步：替换 sleep（已在 v0.3.3 完成，输出与 v0.3.2 逐字一致）
 
 ```cpp
 sleep(delay)   →   poll(nullptr, 0, delay * 1000)
@@ -45,7 +45,7 @@ sleep(delay)   →   poll(nullptr, 0, delay * 1000)
 - 等待期间 Ctrl+C 立刻生效
 - 退出码仍是 0
 
-### 第二步：listen fd 进 poll
+### 第二步：listen fd 进 poll（已完成 2026-12-15：运行与退避阶段都用 100ms poll 循环，期间正常响应面板）
 
 - `http_listen()` 拿到的 fd 已经设了 `O_NONBLOCK`，直接放进 `pollfd` 数组
 - **poll 返回后要遍历所有 fd**，把有 `revents` 的全部处理完，再 `waitpid(-1, WNOHANG)` 循环到返回 0

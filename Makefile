@@ -1,7 +1,7 @@
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -Wall -Wextra -Wshadow
 TARGET    = procguard
-SRC       = src/procguard.cpp
+SRC       = src/procguard.cpp src/http.cpp
 CRASHER   = crasher
 HTTP      = http_smoke
 FLAKY     = flaky
@@ -10,8 +10,8 @@ REL_BIN   = procguard-r
 
 all: $(TARGET)
 
-$(TARGET): $(SRC)
-	$(CXX) $(CXXFLAGS) -o $@ $<
+$(TARGET): $(SRC) src/http.h src/status.h
+	$(CXX) $(CXXFLAGS) -o $@ $(SRC)
 
 # 测试靶子：一个会随机崩溃的进程，用来喂给 procguard
 $(CRASHER): test/crasher.cpp
@@ -37,13 +37,13 @@ demo: $(TARGET) $(CRASHER)
 # 这样 make debug 之后再敲 make，不会误以为已经编了正式版
 debug: $(DEBUG_BIN)
 
-$(DEBUG_BIN): $(SRC)
-	$(CXX) $(CXXFLAGS) -g -O0 -o $@ $<
+$(DEBUG_BIN): $(SRC) src/http.h src/status.h
+	$(CXX) $(CXXFLAGS) -g -O0 -o $@ $(SRC)
 
 release: $(REL_BIN)
 
-$(REL_BIN): $(SRC)
-	$(CXX) $(CXXFLAGS) -O2 -DNDEBUG -o $@ $<
+$(REL_BIN): $(SRC) src/http.h src/status.h
+	$(CXX) $(CXXFLAGS) -O2 -DNDEBUG -o $@ $(SRC)
 
 run: $(TARGET)
 	./$(TARGET)
